@@ -13,7 +13,7 @@
  *
  * Read API  (GET, no token):  <web app URL>?action=summary | regions | offices | current |
  *           region&region=IV-A | history&line=LN-0001 | reports&region=IV-A | documents |
- *           followups&region=IV-A | audit&limit=200 | verify | page (the report pages shown on the website)
+ *           followups&region=IV-A | audit&limit=200 | verify | reportdata (everything the website draws) | app (website code)
  * Inbox: drop a .json change request (same body as the POST API, no token) into the Drive folder
  *           "00 Database inbox (change requests)". processInbox() runs every 5 minutes, applies it,
  *           and moves it to "processed" (with a result file) or "failed" (with the error). The request
@@ -29,6 +29,14 @@ var INBOX_FOLDER_ID = '1b6ZMoZjskPvJafsKvIgKGHl6svTT2cwL';      // "00 Database 
 var PROCESSED_FOLDER_ID = '1QyoT243MgjJSvFwLeN8-F4IGlIvg-A3g';  //   └ processed
 var FAILED_FOLDER_ID = '1DIpVY8W_onJNcCnP2BR-UHatfB6pnB0s';     //   └ failed
 var WEB_FOLDER_ID = '1O78FfpGKFmE2sWpDjd0rYQPO1EgGuSHJ';        // "00 Website pages": newest .json = website page, newest .pdf = download
+var REGION_FOLDERS = {  // Drive folder of each region inside "OKB Fund Utilization of Regions 2026"
+  'NCR': '1om3gwj08uattA17B-BONsuUIcGxX3CsH', 'CAR': '1izU8NTLtC5GBXVYydMTZpk5aWgTWIiTn', 'I': '1pY7jXPIEyK6tLHzZOelP7fKrvZabJwi3',
+  'II': '1wr45Po7c-K6Ca5IehGFCgZGMo3VV_uaz', 'III': '17GHUak-k4N0dhiBzNjNDh1hTyZ72k8DK', 'IV-A': '1l8cVcMlsbclZZjOmBUVK-h1zYvyeXt5s',
+  'MIMAROPA': '1ZUAx_3Gb4dlKUQ6KNvkZqrV6hzx0vIQS', 'V': '1K_kFP6DIrvq2igb3CMz9Ng2cqxE8URkt', 'VI': '1dnPsMhJKxtW-dunN8an418Jf2AfoVFM2',
+  'NIR': '1A2vMsRyesbjpVa9BMOBo5nVX_ODMKMAG', 'VII': '1ij8Fu6OcS64evdvqpfUUd3vg23yNjhRM', 'VIII': '1vXKw2V2oEvfcWMz_M8QFuYyqka3oGQbR',
+  'IX': '1CEeK_w9tuSfJ8Mhdm9-rQ_dE3d-nMjIk', 'X': '1xBjgILrc02hwq5Aj3lyx6DieXz4zCTza', 'XI': '19OtSp_dpEtrMLX-87PMYSu1xV8Lr9eAC',
+  'XII': '1Q4y5hFJPJQyBYtO_jaDhBX9fRb97Sclv', 'XIII': '1LTenAJLV3gTjRFUZ-bGI65Lf24vwE41T'
+};
 var TZ = 'Asia/Manila';
 var STAGES = { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 };
 var ENTRY_TYPES = ['BASELINE', 'NEW_LINE', 'UPDATE', 'CORRECTION', 'ADJUSTMENT', 'CLOSED'];
@@ -83,6 +91,8 @@ function doGet(e) {
       case 'audit': var a = readTable('audit_log'); out = a.slice(Math.max(0, a.length - Number(p.limit || 200))); break;
       case 'verify': out = verifyAuditChain(); break;
       case 'page': out = webPage_(); break;
+      case 'app': out = webApp_(); break;
+      case 'reportdata': out = reportData_(); break;
       default: throw new Error('Unknown action: ' + p.action);
     }
     return json_({ ok: true, data: out, generated: now_() }, p.callback);
@@ -114,6 +124,7 @@ function dispatch_(body, actor) {
   if (body.action === 'batch') return (body.steps || []).map(function (st) { return dispatch_(resolveRefs_(st, body.__refs || (body.__refs = {})), actor); });
   var res;
   switch (body.action) {
+    case 'uploadFile': res = uploadFile(body.file, actor); break;
     case 'registerMessage': res = registerMessage(body.message, actor); break;
     case 'registerDocument': res = registerDocument(body.document, actor); break;
     case 'recordReport': res = recordReport(body.report, actor); break;
@@ -261,6 +272,8 @@ function recordReport(report, actor) {
   });
   var seen = {}, written = [], warnings = [];
   (report.entries || []).forEach(function (en) {
+    var offId = en.line_id ? mustExist_('fund_lines', 'line_id', en.line_id).office_id : en.office_id;
+    if (mustExist_('offices', 'office_id', offId).region_id !== report.region_id) throw new Error((en.line_id || offId) + ' does not belong to ' + report.region_id);
     en.report_id = rep.report_id; en.document_id = rep.primary_document_id; en.as_of_date = report.report_as_of;
     var r = writeEntry_(en, actor, null);
     seen[r.line_id] = true;
@@ -438,7 +451,7 @@ function webPage_() {
   var it = DriveApp.getFolderById(WEB_FOLDER_ID).getFiles(), page = null, pdf = null;
   while (it.hasNext()) {
     var f = it.next(), n = f.getName();
-    if (/\.json$/i.test(n) && (!page || n > page.getName())) page = f;
+    if (/\.json$/i.test(n) && !/app\.json$/i.test(n) && (!page || n > page.getName())) page = f;
     if (/\.pdf$/i.test(n) && (!pdf || n > pdf.getName())) pdf = f;
   }
   if (!page) throw new Error('No website page has been published yet.');
@@ -446,6 +459,44 @@ function webPage_() {
   p.file = page.getName();
   if (pdf) p.pdf = { name: pdf.getName(), url: 'https://drive.google.com/uc?export=download&id=' + pdf.getId(), view: pdf.getUrl() };
   return p;
+}
+/** Website code bundle: the newest "... app.json" file in the "00 Website pages" folder. */
+function webApp_() {
+  var it = DriveApp.getFolderById(WEB_FOLDER_ID).getFiles(), app = null;
+  while (it.hasNext()) { var f = it.next(); if (/app\.json$/i.test(f.getName()) && (!app || f.getName() > app.getName())) app = f; }
+  if (!app) throw new Error('No website code has been published yet.');
+  var p = JSON.parse(app.getBlob().getDataAsString('UTF-8')); p.file = app.getName(); return p;
+}
+/** Everything the website needs to draw the report, in one call. */
+function reportData_() {
+  var reps = readTable('region_reports'), latest = {};
+  reps.forEach(function (r) { var c = latest[r.region_id]; if (!c || String(r.report_as_of) >= String(c.report_as_of)) latest[r.region_id] = r; });
+  var ids = {}, statusDate = '';
+  Object.keys(latest).forEach(function (k) { ids[latest[k].report_id] = 1; if (String(latest[k].report_as_of) > statusDate) statusDate = String(latest[k].report_as_of); });
+  var fus = readTable('follow_ups'), pts = readTable('follow_up_points'), fl = {};
+  fus.forEach(function (f) { fl[f.region_id] = f; });
+  var follow = Object.keys(fl).map(function (k) { var f = fl[k]; f.points = pts.filter(function (p) { return p.follow_up_id === f.follow_up_id; }); return f; });
+  return {
+    status_date: statusDate,
+    regions: readTable('regions'),
+    offices: readTable('offices').map(function (o) { return { office_id: o.office_id, region_id: o.region_id, short_name: o.short_name, office_type: o.office_type, pgd_no: o.pgd_no, on_pgd_list: o.on_pgd_list }; }),
+    lines: readTable('v_current_lines').map(function (l) { return { region_id: l.region_id, office_id: l.office_id, line_id: l.line_id, line_label: l.line_label, entry_id: l.entry_id, as_of_date: l.as_of_date, a: l.allotment_php, ob: l.obligated_php, db: l.disbursed_php, s: l.stage_code, doc: l.document_id, st: l.status_remarks }; }),
+    reports: Object.keys(latest).map(function (k) { var r = latest[k]; return { region_id: r.region_id, report_id: r.report_id, report_as_of: r.report_as_of, src: r.coverage_as_described, doc: r.primary_document_id }; }),
+    notes: readTable('report_notes').filter(function (n) { return ids[n.report_id]; }),
+    follow: follow,
+    docs: readTable('documents').map(function (d) { return { document_id: d.document_id, region_id: d.region_id, date_received: d.date_received, drive_name: d.drive_name, drive_url: d.drive_url }; })
+  };
+}
+/** Save a submitted file into its region's Drive folder. file = {region_id, name, mime, base64}. The name must start with the date given (yyyy.mm.dd). */
+function uploadFile(file, actor) {
+  if (!file || !file.region_id || !file.name || !file.base64) throw new Error('region_id, name and base64 are required');
+  var folderId = REGION_FOLDERS[file.region_id]; if (!folderId) throw new Error('No Drive folder for region ' + file.region_id);
+  var name = String(file.name).replace(/[\\/:*?"<>|]/g, ' ').trim();
+  if (!/^\d{4}\.\d{2}\.\d{2} /.test(name)) throw new Error('File name must start with the date given (yyyy.mm.dd name)');
+  var blob = Utilities.newBlob(Utilities.base64Decode(file.base64), file.mime || 'application/octet-stream', name);
+  var f = DriveApp.getFolderById(folderId).createFile(blob);
+  audit_('UPLOAD', 'drive', f.getId(), '', '', '', name, 'Saved to the ' + file.region_id + ' folder', actor);
+  return { drive_file_id: f.getId(), url: f.getUrl(), name: name };
 }
 function messages_(regionId) {
   var senders = index_(readTable('senders'), 'sender_id');
