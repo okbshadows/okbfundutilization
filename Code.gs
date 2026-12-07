@@ -494,12 +494,11 @@ function sha256_(s) {
 
 /** Lock the append-only tabs so only the owner (and this script, which runs as the owner) can edit them. */
 function protectTables() {
-  var me = Session.getEffectiveUser();
   ['line_entries', 'audit_log', 'documents', 'region_reports', 'report_documents', 'fund_lines', 'entry_details', 'milestones'].forEach(function (n) {
     var sh = sheet_(n);
     sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function (p) { p.remove(); });
     var p = sh.protect().setDescription('Append-only: write through the OKB Database script');
-    p.removeEditors(p.getEditors()); p.addEditor(me);
+    p.removeEditors(p.getEditors()); // the sheet owner and the account running this always keep access
     if (p.canDomainEdit()) p.setDomainEdit(false);
   });
   return 'Protected';
