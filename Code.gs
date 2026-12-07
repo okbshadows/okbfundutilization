@@ -13,7 +13,7 @@
  *
  * Read API  (GET, no token):  <web app URL>?action=summary | regions | offices | current |
  *           region&region=IV-A | history&line=LN-0001 | reports&region=IV-A | documents |
- *           followups&region=IV-A | audit&limit=200 | verify
+ *           followups&region=IV-A | audit&limit=200 | verify | page (the report pages shown on the website)
  * Inbox: drop a .json change request (same body as the POST API, no token) into the Drive folder
  *           "00 Database inbox (change requests)". processInbox() runs every 5 minutes, applies it,
  *           and moves it to "processed" (with a result file) or "failed" (with the error). The request
@@ -28,6 +28,7 @@ var DRIVE_ROOT_FOLDER_ID = '1GXtIqZFjRIdc5tKN9lVW_lQsB6xpIRt1'; // "OKB Fund Uti
 var INBOX_FOLDER_ID = '1b6ZMoZjskPvJafsKvIgKGHl6svTT2cwL';      // "00 Database inbox (change requests)"
 var PROCESSED_FOLDER_ID = '1QyoT243MgjJSvFwLeN8-F4IGlIvg-A3g';  //   └ processed
 var FAILED_FOLDER_ID = '1DIpVY8W_onJNcCnP2BR-UHatfB6pnB0s';     //   └ failed
+var WEB_FOLDER_ID = '1O78FfpGKFmE2sWpDjd0rYQPO1EgGuSHJ';        // "00 Website pages": newest .json = website page, newest .pdf = download
 var TZ = 'Asia/Manila';
 var STAGES = { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1 };
 var ENTRY_TYPES = ['BASELINE', 'NEW_LINE', 'UPDATE', 'CORRECTION', 'ADJUSTMENT', 'CLOSED'];
@@ -81,6 +82,7 @@ function doGet(e) {
       case 'followups': out = followUps_(p.region); break;
       case 'audit': var a = readTable('audit_log'); out = a.slice(Math.max(0, a.length - Number(p.limit || 200))); break;
       case 'verify': out = verifyAuditChain(); break;
+      case 'page': out = webPage_(); break;
       default: throw new Error('Unknown action: ' + p.action);
     }
     return json_({ ok: true, data: out, generated: now_() }, p.callback);
@@ -430,6 +432,20 @@ function lineHistory_(lineId) {
     milestones: readTable('milestones').filter(function (m) { return ids[m.entry_id]; }),
     audit: readTable('audit_log').filter(function (a) { return a.record_id === lineId || ids[a.record_id]; })
   };
+}
+/** The website shows the newest report page published in the "00 Website pages" folder (file names start yyyy.mm.dd_hh.mm). */
+function webPage_() {
+  var it = DriveApp.getFolderById(WEB_FOLDER_ID).getFiles(), page = null, pdf = null;
+  while (it.hasNext()) {
+    var f = it.next(), n = f.getName();
+    if (/\.json$/i.test(n) && (!page || n > page.getName())) page = f;
+    if (/\.pdf$/i.test(n) && (!pdf || n > pdf.getName())) pdf = f;
+  }
+  if (!page) throw new Error('No website page has been published yet.');
+  var p = JSON.parse(page.getBlob().getDataAsString('UTF-8'));
+  p.file = page.getName();
+  if (pdf) p.pdf = { name: pdf.getName(), url: 'https://drive.google.com/uc?export=download&id=' + pdf.getId(), view: pdf.getUrl() };
+  return p;
 }
 function messages_(regionId) {
   var senders = index_(readTable('senders'), 'sender_id');
