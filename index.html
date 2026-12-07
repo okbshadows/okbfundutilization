@@ -4,47 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OKB Fund Utilization by DEO and RO</title>
-<meta name="description" content="Oplan Kontra Baha (OKB) fund utilization by DPWH Regional Office and District Engineering Office, from the OKB Fund Utilization Database.">
+<meta name="description" content="Oplan Kontra Baha (OKB) fund utilization by DPWH Regional Office and District Engineering Office, live from the OKB Fund Utilization Database.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style id="base">
-html,body{margin:0;background:#e9edf3}
-.bar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px;background:#0b2a4a;color:#fff;font-family:Inter,system-ui,sans-serif;box-shadow:0 2px 10px rgba(11,42,74,.25)}
-.bar b{font-family:'Barlow Condensed',sans-serif;font-size:18px;letter-spacing:.4px;text-transform:uppercase}
-.bar b span{color:#f39a4a}
-.bar small{display:block;font-size:11px;color:#b9c6d8;margin-top:1px}
-.acts{display:flex;align-items:center;gap:10px}
-.btn{border:0;cursor:pointer;font-family:inherit;background:#e8681a;color:#fff;text-decoration:none;font-weight:700;font-size:12.5px;padding:8px 14px;border-radius:8px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:background .3s}
-.btn:hover{background:#d65d14}
-.live{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;color:#b9c6d8;white-space:nowrap}
-.live i{width:8px;height:8px;border-radius:50%;background:#f0b400;display:inline-block}
-.live.ok i{background:#2bd17e;animation:pulse 2.2s infinite}.live.err i{background:#ff5a4a}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(43,209,126,.5)}70%{box-shadow:0 0 0 8px rgba(43,209,126,0)}100%{box-shadow:0 0 0 0 rgba(43,209,126,0)}}
-#pages{padding:22px 0 40px}
-.pw{margin:0 auto 22px;position:relative}
-.pw .page{transform-origin:0 0;box-shadow:0 6px 24px rgba(11,42,74,.16);border-radius:4px}
-.load{max-width:520px;margin:12vh auto;text-align:center;font-family:Inter,system-ui,sans-serif;color:#3d4a5c}
-.load .sp{width:44px;height:44px;margin:0 auto 18px;border-radius:50%;border:4px solid #d5dce7;border-top-color:#e8681a;animation:spin 1s linear infinite}
-.load b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:24px;text-transform:uppercase;color:#0b2a4a;letter-spacing:.4px}
-.load p{font-size:13.5px;line-height:1.5;margin:6px 0 0}
+<style>
+html,body{margin:0;background:#e9edf3;font-family:Inter,system-ui,sans-serif}
+#boot{max-width:520px;margin:18vh auto;text-align:center;color:#3d4a5c}
+#boot i{display:block;width:44px;height:44px;margin:0 auto 18px;border-radius:50%;border:4px solid #d5dce7;border-top-color:#e8681a;animation:spin 1s linear infinite}
+#boot b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:24px;text-transform:uppercase;color:#0b2a4a;letter-spacing:.4px}
 @keyframes spin{to{transform:rotate(360deg)}}
-#pages .page{opacity:0;animation:rise .6s cubic-bezier(.22,.8,.24,1) forwards}
-@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1}}
-@media (max-width:640px){.bar small,.live span{display:none}.bar{padding:9px 12px}.bar b{font-size:16px}}
-@media print{.bar,.load{display:none}#pages{padding:0}.pw{width:auto!important;height:auto!important;margin:0!important}.pw .page{transform:none!important;box-shadow:none;border-radius:0;opacity:1;animation:none}}
 </style>
 </head>
 <body>
-<div class="bar">
-  <div><b>OKB Fund Utilization <span>by DEO and RO</span></b><small id="sub">OKB Secretariat, Bureau of Equipment · DPWH</small></div>
-  <div class="acts"><span class="live" id="live"><i></i><span id="liveTxt">Loading…</span></span><a class="btn" id="pdf" href="#" hidden>Download PDF</a></div>
-</div>
-<div id="pages"><div class="load"><div class="sp"></div><b>Loading the latest report</b><p>Reading the OKB Fund Utilization Database. This takes a few seconds.</p></div></div>
+<div id="boot"><i></i><b>OKB Fund Utilization</b><p>Loading from the database…</p></div>
 <script>
 (function () {
   var API = 'https://script.google.com/macros/s/AKfycbwsu9-fyYC3Zjo_EwxmLkydNLEH0evDGNcKvZoGLadFH-_rmr9FeKP-XLzt77mZZ6zV/exec';
-  var $ = function (id) { return document.getElementById(id); };
   function api(params) {
     return new Promise(function (resolve, reject) {
       var cb = 'okb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), s = document.createElement('script');
@@ -57,31 +33,17 @@ html,body{margin:0;background:#e9edf3}
       document.body.appendChild(s);
     });
   }
-  function fit() {
-    document.querySelectorAll('.page').forEach(function (s) {
-      var inn = s.querySelector('.in'); if (!inn) return; var f = inn.firstElementChild; if (!f || !f.classList.contains('fit')) return;
-      f.style.zoom = 1; var H = inn.clientHeight, W = inn.clientWidth, h = f.scrollHeight, w = f.scrollWidth;
-      if (h > H || w > W) f.style.zoom = Math.min(H / h, W / w);
+  function post(body) {
+    return fetch(API, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) throw new Error((d && d.error) || 'Unknown error'); return d.result;
     });
   }
-  function wrap() { document.querySelectorAll('#pages > .page').forEach(function (p) { var d = document.createElement('div'); d.className = 'pw'; p.parentNode.insertBefore(d, p); d.appendChild(p); }); }
-  function scale() {
-    var pw = 1122.5, ph = 793.7, k = Math.min(window.innerWidth - 24, pw * 1.25) / pw;
-    document.querySelectorAll('.pw').forEach(function (d) { d.style.width = (pw * k) + 'px'; d.style.height = (ph * k) + 'px'; d.firstElementChild.style.transform = 'scale(' + k + ')'; });
-  }
-  api({ action: 'page' }).then(function (p) {
-    var st = document.createElement('style'); st.textContent = p.css; document.head.insertBefore(st, $('base'));
-    var html = p.pages; for (var k in p.logos) html = html.split(k).join(p.logos[k]);
-    $('pages').innerHTML = html;
-    if (p.subtitle) $('sub').textContent = p.subtitle;
-    if (p.title) document.title = p.title;
-    if (p.pdf && p.pdf.url) { var a = $('pdf'); a.href = p.pdf.url; a.hidden = false; a.setAttribute('download', p.pdf.name || ''); }
-    $('live').className = 'live ok'; $('liveTxt').textContent = p.prepared ? 'Updated ' + p.prepared : 'Live';
-    wrap(); scale(); window.addEventListener('resize', scale);
-    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(fit);
+  api({ action: 'app' }).then(function (app) {
+    var st = document.createElement('style'); st.textContent = app.css; document.head.appendChild(st);
+    document.getElementById('boot').remove();
+    new Function('OKB', app.js)({ api: api, post: post, logos: app.logos, version: app.file });
   }).catch(function (e) {
-    $('live').className = 'live err'; $('liveTxt').textContent = 'Not connected';
-    $('pages').innerHTML = '<div class="load"><b>Could not load the report</b><p>' + String(e && e.message || e).replace(/</g, '&lt;') + ' Please reload the page.</p></div>';
+    document.getElementById('boot').innerHTML = '<b>Could not load the site</b><p>' + String(e && e.message || e).replace(/</g, '&lt;') + ' Please reload the page.</p>';
   });
 })();
 </script>
