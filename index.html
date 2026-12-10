@@ -38,11 +38,26 @@ html,body{margin:0;background:#e9edf3;font-family:Inter,system-ui,sans-serif}
       if (!d || !d.ok) throw new Error((d && d.error) || 'Unknown error'); return d.result;
     });
   }
+  /* Saved copies: the page design and the last figures are kept in this browser, so the site opens at once and then refreshes quietly. */
+  function getC(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function putC(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { try { localStorage.removeItem(k); } catch (e2) {} } }
+  var cachedApp = getC('okbApp'), started = false;
+  var firstData = api({ action: 'reportdata' });
+  firstData.catch(function () {});
+  function start(app, fromCache) {
+    if (started) return; started = true;
+    var st = document.createElement('style'); st.id = 'okbcss'; st.textContent = app.css; document.head.appendChild(st);
+    var b = document.getElementById('boot'); if (b) b.remove();
+    new Function('OKB', app.js)({ api: api, post: post, logos: app.logos, version: app.file, firstData: firstData, getC: getC, putC: putC, appFromCache: !!fromCache });
+  }
+  if (cachedApp && cachedApp.js && cachedApp.css) start(cachedApp, true);
   api({ action: 'app' }).then(function (app) {
-    var st = document.createElement('style'); st.textContent = app.css; document.head.appendChild(st);
-    document.getElementById('boot').remove();
-    new Function('OKB', app.js)({ api: api, post: post, logos: app.logos, version: app.file });
+    var changed = !cachedApp || cachedApp.file !== app.file;
+    if (changed) putC('okbApp', { file: app.file, js: app.js, css: app.css, logos: app.logos });
+    if (!started) start(app, false);
+    else if (changed) { var n = document.getElementById('okbnew'); if (n) n.hidden = false; }
   }).catch(function (e) {
+    if (started) return;
     document.getElementById('boot').innerHTML = '<b>Could not load the site</b><p>' + String(e && e.message || e).replace(/</g, '&lt;') + ' Please reload the page.</p>';
   });
 })();
